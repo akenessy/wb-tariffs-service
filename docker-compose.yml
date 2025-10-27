@@ -1,0 +1,46 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:15
+    container_name: wb-tariffs-db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: DFNX47Dmm
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./src/db/migration:/docker-entrypoint-initdb.d
+    restart: unless-stopped
+
+  wb-tariffs-app:
+    build: .
+    container_name: wb-tariffs-app-container
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: >
+      sh -c "
+      export PGPASSWORD=${POSTGRES_PASSWORD};
+      until pg_isready -h db -U postgres -d postgres; do echo waiting for db; sleep 2; done;
+      psql -h db -U postgres -d postgres -f /app/migrations/001_create_tariffs.sql;
+      node dist/index.js
+      "
+    volumes:
+      - .:/app
+      - ./src/db/migration:/app/migrations
+    restart: unless-stopped
+
+volumes:
+  pgdata:
